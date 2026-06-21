@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Amman Area Code Locator</title>
+  <link rel="preconnect" href="https://unpkg.com" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIINfQnn9lYh+Yg6kPwpFqJoM3Cxy5b2I5s=" crossorigin="" />
+  <style>
+    :root {
+      --accent: #006cab;
+      --accent-soft: #d2efff;
+      --bg: #ffffff;
+      --bg-dark: #efefef;
+      --text: #000000;
+      --muted: #555;
+      --border: #d9e3ea;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Tahoma, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .app {
+      display: grid;
+      grid-template-columns: 380px 1fr;
+      min-height: 100vh;
+    }
+    aside {
+      padding: 24px;
+      background: var(--bg);
+      border-left: 1px solid var(--border);
+      z-index: 10;
+      box-shadow: 0 8px 28px rgba(0,0,0,.08);
+    }
+    h1 { margin: 0 0 8px; font-size: 28px; line-height: 1.2; }
+    .sub { margin: 0 0 20px; color: var(--muted); line-height: 1.7; }
+    .card {
+      border: 1px solid var(--border);
+      background: #fff;
+      border-radius: 18px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    .result {
+      background: var(--accent-soft);
+      border-color: #b5e3fb;
+    }
+    .label { color: var(--muted); font-size: 13px; margin-bottom: 3px; }
+    .value { font-size: 20px; margin-bottom: 12px; }
+    .code { font-size: 42px; color: var(--accent); line-height: 1; }
+    button {
+      width: 100%;
+      border: 0;
+      background: var(--accent);
+      color: white;
+      padding: 14px 16px;
+      border-radius: 14px;
+      font-size: 16px;
+      cursor: pointer;
+      margin: 8px 0;
+    }
+    button.secondary { background: #111111; }
+    .note { font-size: 13px; color: var(--muted); line-height: 1.6; }
+    #distanceNote { color: #111; }
+    #map { min-height: 100vh; width: 100%; }
+    .legend {
+      display: grid;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .legend-row {
+      display: grid;
+      grid-template-columns: 18px 1fr;
+      gap: 8px;
+      align-items: center;
+      font-size: 13px;
+    }
+    .swatch { width: 18px; height: 18px; border-radius: 5px; }
+    input {
+      width: 100%;
+      border: 1px solid var(--border);
+      padding: 12px 14px;
+      border-radius: 12px;
+      font-size: 15px;
+      margin-top: 8px;
+    }
+    .matches { margin-top: 10px; display: grid; gap: 6px; }
+    .match {
+      padding: 10px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      cursor: pointer;
+      background: #fff;
+      font-size: 14px;
+    }
+    @media (max-width: 850px) {
+      .app { grid-template-columns: 1fr; }
+      aside { order: 2; border-left: 0; border-top: 1px solid var(--border); }
+      #map { min-height: 62vh; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <aside>
+      <h1>اعرف كود منطقتك في عمّان</h1>
+      <p class="sub">اضغط على زر تحديد موقعي، أو اضغط على الخريطة، أو ابحث باسم منطقة قريبة.</p>
+      <button id="locateBtn">تحديد موقعي عبر GPS</button>
+      <button class="secondary" id="ammanBtn">الرجوع إلى خريطة عمّان</button>
+
+      <section class="card result" id="resultCard">
+        <div class="label">Code</div>
+        <div class="value code" id="code">----</div>
+        <div class="label">Area</div>
+        <div class="value" id="area">لم يتم التحديد بعد</div>
+        <div class="label">Neighbourhood</div>
+        <div class="value" id="neighbourhood">اضغط على الخريطة أو استخدم GPS</div>
+        <div class="note" id="distanceNote"></div>
+      </section>
+
+      <section class="card">
+        <div class="label">بحث يدوي</div>
+        <input id="searchBox" placeholder="مثلاً: خلدا، عبدون، الجبيهة..." />
+        <div class="matches" id="matches"></div>
+      </section>
+
+      <section class="card">
+        <div class="label">النطاقات</div>
+        <div class="legend" id="legend"></div>
+      </section>
+
+      <p class="note">ملاحظة: هذا نظام داخلي غير رسمي. النتائج حالياً تعتمد على أقرب نقطة مركزية تقريبية لكل حي، لذلك قد تخطئ قرب الحدود أو إذا كانت نقطة الحي غير دقيقة. إذا ظهرت نتيجة غير صحيحة، استخدم البحث اليدوي أو اختر من أقرب الخيارات. النسخة النهائية يجب أن تستخدم حدود Polygon لكل حي.</p>
+    </aside>
+    <div id="map"></div>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script>
+    const zones = [
+      { range: '1000 - 1099', name: 'وسط عمّان', color: '#7bb6ff', bounds: [[31.936,35.892],[31.976,35.948]] },
+      { range: '1100 - 1199', name: 'غرب عمّان المركزي', color: '#61c878', bounds: [[31.935,35.820],[31.985,35.900]] },
+      { range: '1200 - 1299', name: 'شمال / شمال غرب', color: '#ffd447', bounds: [[31.975,35.820],[32.045,35.940]] },
+      { range: '1300 - 1399', name: 'جنوب غرب', color: '#ff9b47', bounds: [[31.870,35.815],[31.940,35.915]] },
+      { range: '1400 - 1499', name: 'شرق / شمال شرق', color: '#ef6d6d', bounds: [[31.930,35.940],[32.020,36.045]] },
+      { range: '1500 - 1599', name: 'جنوب / جنوب شرق', color: '#9c75d9', bounds: [[31.865,35.915],[31.940,36.030]] }
+    ];
+
+    // Approximate center points. Replace with accurate centroids/polygons later.
+    const places = [
+      [1001,'المدينة','جبل القلعة',31.9544,35.9341], [1002,'المدينة','وسط البلد / المدرج',31.9516,35.9335], [1003,'المدينة','جبل الجوفة',31.9462,35.9366], [1004,'المدينة','المهاجرين',31.9432,35.9245], [1005,'المدينة','وادي الحدادة',31.9685,35.9298], [1006,'المدينة','الهاشمي الجنوبي',31.9617,35.9580],
+      [1011,'العبدلي','جبل اللويبدة',31.9586,35.9181], [1012,'العبدلي','جبل الحسين',31.9728,35.9160], [1013,'العبدلي','الشميساني',31.9769,35.9028], [1014,'العبدلي','المدينة الرياضية',31.9935,35.8986],
+      [1021,'اليرموك','الأشرفية',31.9389,35.9348], [1022,'اليرموك','التاج',31.9367,35.9466], [1023,'اليرموك','العودة',31.9429,35.9406],
+      [1101,'زهران','جبل عمان',31.9490,35.9106], [1102,'زهران','عبدون الشمالي',31.9514,35.8842], [1103,'زهران','عبدون الجنوبي',31.9400,35.8840], [1104,'زهران','الرضوان',31.9612,35.8905], [1105,'زهران','أم أذينة الشرقي',31.9594,35.8800],
+      [1121,'وادي السير','الصويفية',31.9569,35.8623], [1122,'وادي السير','أم أذينة الغربي',31.9594,35.8704], [1123,'وادي السير','الجندويل',31.9465,35.8430], [1124,'وادي السير','الرونق',31.9499,35.8562], [1125,'وادي السير','الكرسي',31.9639,35.8353], [1126,'وادي السير','وادي السير',31.9500,35.8152], [1127,'وادي السير','الروابي',31.9348,35.8566], [1128,'وادي السير','المدينة الطبية',31.9815,35.8325],
+      [1201,'تلاع العلي','البركة',32.0016,35.8681], [1202,'تلاع العلي','تلاع الشرقي',31.9985,35.8763], [1203,'تلاع العلي','السلام',31.9930,35.8628], [1204,'تلاع العلي','الصالحين',31.9885,35.8665], [1205,'تلاع العلي','الخالدين',31.9915,35.8554], [1206,'تلاع العلي','أم السماق',31.9794,35.8555], [1207,'تلاع العلي','تلاع الشمالي',32.0065,35.8618], [1208,'تلاع العلي','خلدا',31.9898,35.8421],
+      [1221,'الجبيهة','الجامعة',32.0160,35.8717], [1222,'الجبيهة','قطنة',32.0367,35.8775], [1223,'الجبيهة','الرشيد',32.0051,35.8848], [1224,'الجبيهة','الصديق',32.0107,35.8890], [1225,'الجبيهة','المنصور',32.0188,35.8955], [1226,'الجبيهة','أم زويتينة',32.0285,35.8899],
+      [1241,'صويلح','الكمالية',32.0180,35.8340], [1242,'صويلح','الحي الشرقي',32.0198,35.8515], [1243,'صويلح','الرحمانية',32.0133,35.8267], [1244,'صويلح','ميسلون',32.0269,35.8426], [1245,'صويلح','حدائق الحسين',31.9955,35.8444], [1246,'صويلح','الحمر',32.0038,35.8286], [1247,'صويلح','دابوق',31.9950,35.8110],
+      [1301,'مرج الحمام','التلال',31.9163,35.8451], [1302,'مرج الحمام','القدس',31.9055,35.8470], [1303,'مرج الحمام','إسكان عالية',31.9252,35.8363], [1304,'مرج الحمام','ربوة المرج',31.9187,35.8265], [1305,'مرج الحمام','النخيل',31.9016,35.8292], [1306,'مرج الحمام','المرج',31.9115,35.8365], [1307,'مرج الحمام','أم المؤمنين',31.9155,35.8562], [1308,'مرج الحمام','وادي الشتاء',31.8893,35.8298],
+      [1321,'بدر','الأخضر',31.9270,35.8668], [1322,'بدر','الذراع',31.9199,35.8664], [1323,'بدر','الياسمين',31.9178,35.8813], [1324,'بدر','الحمرانية',31.9050,35.8715], [1325,'بدر','الهلال',31.9309,35.8780],
+      [1401,'بسمان','الهاشمي الشمالي',31.9702,35.9576], [1402,'بسمان','رغدان',31.9535,35.9488], [1403,'بسمان','الرواق',31.9687,35.9489], [1404,'بسمان','الجرن',31.9635,35.9665], [1405,'بسمان','القصور',31.9806,35.9410], [1406,'بسمان','جبل النزهة',31.9829,35.9327],
+      [1421,'طارق','طبربور',32.0000,35.9435], [1422,'طارق','أبو عليا',32.0097,35.9682], [1423,'طارق','الغابة',32.0224,35.9453], [1424,'طارق','الفيصل',32.0049,35.9578], [1425,'طارق','عين غزال',31.9895,35.9672], [1426,'طارق','الشهيد الشمالي',31.9940,35.9820], [1427,'طارق','الشهيد الجنوبي',31.9857,35.9828],
+      [1501,'القويسمة','القويسمة',31.9108,35.9514], [1502,'القويسمة','حطين',31.9098,35.9387], [1503,'القويسمة','الجويدة',31.8865,35.9554], [1504,'القويسمة','نزهة القويسمة',31.9150,35.9602], [1505,'القويسمة','أبو علندا',31.9050,35.9815], [1506,'القويسمة','العروبة',31.9017,35.9460], [1507,'القويسمة','الرقيم',31.8952,35.9880], [1508,'القويسمة','أم الحيران',31.9260,35.9400], [1509,'القويسمة','النهضة',31.9187,35.9775], [1510,'القويسمة','أم نوارة',31.9023,36.0050],
+      [1521,'المقابلين','المقابلين',31.8950,35.9185], [1522,'المقابلين','الحرية',31.9110,35.9115], [1523,'المقابلين','الحسنية',31.9040,35.9080], [1524,'المقابلين','أم أقصير',31.8850,35.9020], [1525,'المقابلين','الصحابة',31.8955,35.9320], [1526,'المقابلين','الكرامة',31.8865,35.9205], [1527,'المقابلين','البنيات الشمالي',31.8780,35.9025], [1528,'المقابلين','البنيات الجنوبي',31.8675,35.9000]
+    ].map(([code, area, neighbourhood, lat, lng]) => ({ code, area, neighbourhood, lat, lng }));
+
+    const map = L.map('map').setView([31.9539, 35.9106], 12);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(map);
+
+    zones.forEach(z => {
+      L.rectangle(z.bounds, {
+        color: z.color,
+        weight: 2,
+        fillColor: z.color,
+        fillOpacity: 0.16
+      }).addTo(map).bindPopup(`${z.range}<br>${z.name}`);
+    });
+
+    let userMarker;
+    const placeLayer = L.layerGroup().addTo(map);
+    places.forEach(p => {
+      L.circleMarker([p.lat, p.lng], {
+        radius: 5,
+        color: '#006cab',
+        fillColor: '#006cab',
+        fillOpacity: 0.75,
+        weight: 1
+      }).addTo(placeLayer).bindPopup(`${p.code}<br>${p.area}<br>${p.neighbourhood}`);
+    });
+
+    function distanceMeters(aLat, aLng, bLat, bLng) {
+      const R = 6371000;
+      const toRad = d => d * Math.PI / 180;
+      const dLat = toRad(bLat - aLat);
+      const dLng = toRad(bLng - aLng);
+      const lat1 = toRad(aLat);
+      const lat2 = toRad(bLat);
+      const a = Math.sin(dLat/2)**2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng/2)**2;
+      return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+    }
+
+    function nearbyPlaces(lat, lng, limit = 5) {
+      return places
+        .map(p => ({...p, distance: distanceMeters(lat, lng, p.lat, p.lng)}))
+        .sort((a,b) => a.distance - b.distance)
+        .slice(0, limit);
+    }
+
+    function nearestPlace(lat, lng) {
+      return nearbyPlaces(lat, lng, 1)[0];
+    }
+
+    function confidenceText(distance) {
+      if (distance <= 250) return 'ثقة عالية';
+      if (distance <= 700) return 'ثقة متوسطة، تأكد من الاسم';
+      return 'غير مؤكد، اختَر يدوياً أو قرّب النقطة على الخريطة';
+    }
+
+    function renderAlternatives(lat, lng) {
+      const list = nearbyPlaces(lat, lng, 5);
+      matches.innerHTML = '';
+      const title = document.createElement('div');
+      title.className = 'label';
+      title.textContent = 'أقرب خيارات للموقع المختار';
+      matches.appendChild(title);
+      list.forEach(p => {
+        const div = document.createElement('div');
+        div.className = 'match';
+        const km = p.distance >= 1000 ? `${(p.distance/1000).toFixed(1)} كم` : `${Math.round(p.distance)} م`;
+        div.textContent = `${p.code} — ${p.area} — ${p.neighbourhood} — ${km}`;
+        div.onclick = () => {
+          setResult({...p, distance: 0}, p.lat, p.lng, true);
+          map.setView([p.lat, p.lng], 15);
+        };
+        matches.appendChild(div);
+      });
+    }
+
+    function setResult(p, lat, lng, manual=false) {
+      document.getElementById('code').textContent = p.code;
+      document.getElementById('area').textContent = p.area;
+      document.getElementById('neighbourhood').textContent = p.neighbourhood;
+      const km = p.distance >= 1000 ? `${(p.distance/1000).toFixed(1)} كم` : `${Math.round(p.distance)} م`;
+      const confidence = manual ? 'تم الاختيار يدوياً' : confidenceText(p.distance);
+      document.getElementById('distanceNote').innerHTML = `${confidence}<br>أقرب نقطة مرجعية تبعد حوالي ${km}.<br>إحداثيات النقطة: ${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+      if (userMarker) map.removeLayer(userMarker);
+      userMarker = L.marker([lat, lng]).addTo(map).bindPopup(`موقعك التقريبي<br>${p.code} - ${p.neighbourhood}`).openPopup();
+      if (!manual) renderAlternatives(lat, lng);
+    }
+
+    function locate() {
+      if (!navigator.geolocation) {
+        alert('المتصفح لا يدعم تحديد الموقع. جرب اختيار الموقع من الخريطة.');
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(pos => {
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        const p = nearestPlace(lat, lng);
+        setResult(p, lat, lng);
+        map.setView([lat, lng], 15);
+      }, err => {
+        alert('لم نتمكن من الوصول للموقع. تأكد من السماح بخدمة الموقع أو اختر موقعك من الخريطة.');
+      }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
+    }
+
+    document.getElementById('locateBtn').addEventListener('click', locate);
+    document.getElementById('ammanBtn').addEventListener('click', () => map.setView([31.9539, 35.9106], 12));
+    map.on('click', e => {
+      const p = nearestPlace(e.latlng.lat, e.latlng.lng);
+      setResult(p, e.latlng.lat, e.latlng.lng);
+    });
+
+    const legend = document.getElementById('legend');
+    zones.forEach(z => {
+      const row = document.createElement('div');
+      row.className = 'legend-row';
+      row.innerHTML = `<span class="swatch" style="background:${z.color}"></span><span>${z.range} — ${z.name}</span>`;
+      legend.appendChild(row);
+    });
+
+    const searchBox = document.getElementById('searchBox');
+    const matches = document.getElementById('matches');
+    searchBox.addEventListener('input', () => {
+      const q = searchBox.value.trim().toLowerCase();
+      matches.innerHTML = '';
+      if (!q) return;
+      places.filter(p => `${p.code} ${p.area} ${p.neighbourhood}`.toLowerCase().includes(q)).slice(0, 8).forEach(p => {
+        const div = document.createElement('div');
+        div.className = 'match';
+        div.textContent = `${p.code} — ${p.area} — ${p.neighbourhood}`;
+        div.onclick = () => {
+          setResult({...p, distance: 0}, p.lat, p.lng, true);
+          map.setView([p.lat, p.lng], 15);
+        };
+        matches.appendChild(div);
+      });
+    });
+  </script>
+</body>
+</html>
